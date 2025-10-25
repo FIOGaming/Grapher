@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mes Graphiques</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      margin: 0;
+      background: #f5f5f5;
+      color: #333;
+    }
+    header {
+      background: #2563eb;
+      color: white;
+      padding: 1rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    header h1 { margin: 0; font-size: 1.5rem; }
+    button {
+      background: #2563eb;
+      color: white;
+      border: none;
+      padding: 0.5rem 1rem;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    button:hover { background: #1e4fd6; }
+    main {
+      padding: 1rem;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 1rem;
+    }
+    .card {
+      background: white;
+      padding: 1rem;
+      border-radius: 10px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+      cursor: pointer;
+      transition: transform 0.1s;
+    }
+    .card:hover { transform: scale(1.02); }
+    #modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      display: none;
+      justify-content: center;
+      align-items: center;
+    }
+    .modal-content {
+      background: white;
+      padding: 1.5rem;
+      border-radius: 10px;
+      width: 90%;
+      max-width: 700px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    label { font-weight: bold; display: block; margin-top: 0.5rem; }
+    input, select {
+      width: 100%;
+      margin-top: 0.3rem;
+      padding: 0.4rem;
+      border: 1px solid #ccc;
+      border-radius: 5px;
+    }
+    table { width: 100%; border-collapse: collapse; margin-top: .5rem; }
+    th, td { border: 1px solid #ccc; padding: .4rem; text-align: center; }
+    th { background: #f0f0f0; }
+    .actions {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 1rem;
+      flex-wrap: wrap;
+      gap: .5rem;
+    }
+    .color-input {
+      width: 35px;
+      height: 25px;
+      border: none;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Mes Graphiques</h1>
+    <button id="addGraph">➕ Ajouter un graphique</button>
+  </header>
+
+  <main id="graphList"></main>
+
+  <div id="modal">
+    <div class="modal-content">
+      <h2 id="modalTitle">Nouveau graphique</h2>
+      <canvas id="chartPreview" style="max-height:300px;"></canvas>
+
+      <label>Nom du graphique :</label>
+      <input id="graphName" placeholder="Ex: Ventes 2025">
+
+      <label>Type de graphique :</label>
+      <select id="graphType">
+        <option value="line">Ligne</option>
+        <option value="bar">Barres</option>
+        <option value="pie">Camembert</option>
+      </select>
+
+      <div id="axesNames">
+        <label>Nom axe X :</label>
+        <input id="xAxisName" placeholder="Ex: Mois">
+        <label>Nom axe Y :</label>
+        <input id="yAxisName" placeholder="Ex: Valeurs">
+      </div>
+
+      <label>Données :</label>
+      <table id="dataTable">
+        <thead>
+          <tr><th>Étiquette</th><th>Valeur</th><th>Couleur</th><th></th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <button id="addRow" style="margin-top:.5rem;">➕ Ajouter une ligne</button>
+
+      <div class="actions">
+        <div>
+          <button id="saveGraph">💾 Sauvegarder</button>
+          <button id="exportGraph">📤 Exporter PNG</button>
+        </div>
+        <button id="deleteGraph" style="background:#dc2626;">🗑 Supprimer</button>
+        <button id="closeModal" style="background:#6b7280;">Fermer</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const addGraphBtn = document.getElementById('addGraph');
+    const modal = document.getElementById('modal');
+    const chartPreview = document.getElementById('chartPreview');
+    const saveBtn = document.getElementById('saveGraph');
+    const exportBtn = document.getElementById('exportGraph');
+    const deleteBtn = document.getElementById('deleteGraph');
+    const closeBtn = document.getElementById('closeModal');
+    const graphList = document.getElementById('graphList');
+    const addRowBtn = document.getElementById('addRow');
+    const dataTable = document.querySelector('#dataTable tbody');
+    const graphTypeSelect = document.getElementById('graphType');
+    const axesDiv = document.getElementById('axesNames');
+
+    let currentChart = null;
+    let currentId = null;
+
+    function loadGraphs() {
+      const graphs = JSON.parse(localStorage.getItem('charts') || '[]');
+      graphList.innerHTML = '';
+      graphs.forEach(g => {
+        const div = document.createElement('div');
+        div.className = 'card';
+        div.innerHTML = `<h3>${g.name}</h3><canvas id="chart-${g.id}"></canvas>`;
+        div.onclick = () => openModal(g.id);
+        graphList.appendChild(div);
+        setTimeout(() => renderSmallChart(`chart-${g.id}`, g), 0);
+      });
+    }
+
+    function renderSmallChart(canvasId, graph) {
+      new Chart(document.getElementById(canvasId), {
+        type: graph.type,
+        data: graph.data,
+        options: { plugins:{legend:{display:false}}, scales:{y:{display:false},x:{display:false}} }
+      });
+    }
+
+    function openModal(id=null) {
+      modal.style.display = 'flex';
+      const graphs = JSON.parse(localStorage.getItem('charts') || '[]');
+      if (id) {
+        const g = graphs.find(x => x.id === id);
+        currentId = id;
+        document.getElementById('graphName').value = g.name;
+        document.getElementById('graphType').value = g.type;
+        document.getElementById('xAxisName').value = g.xLabel || '';
+        document.getElementById('yAxisName').value = g.yLabel || '';
+        fillTable(g.data.labels, g.data.datasets[0].data, g.data.datasets[0].backgroundColor);
+        document.getElementById('modalTitle').textContent = "Modifier le graphique";
+        deleteBtn.style.display = 'inline-block';
+      } else {
+        currentId = null;
+        document.getElementById('graphName').value = '';
+        document.getElementById('graphType').value = 'line';
+        document.getElementById('xAxisName').value = '';
+        document.getElementById('yAxisName').value = '';
+        fillTable(["A","B","C"], [1,2,3], ["#2563eb","#60a5fa","#93c5fd"]);
+        document.getElementById('modalTitle').textContent = "Nouveau graphique";
+        deleteBtn.style.display = 'none';
+      }
+      toggleOptions();
+      updatePreview();
+    }
+
+    function toggleOptions() {
+      const type = graphTypeSelect.value;
+      if (type === 'pie') axesDiv.style.display = 'none';
+      else axesDiv.style.display = 'block';
+      // Mettre à jour la colonne couleur pour chaque ligne
+      dataTable.querySelectorAll('tr').forEach(tr => {
+        const tdColor = tr.children[2];
+        if(type==='pie') {
+          if(!tdColor.querySelector('input')) {
+            const input = document.createElement('input');
+            input.type='color';
+            input.className='color-input';
+            input.value='#2563eb';
+            input.onchange = updatePreview;
+            tdColor.appendChild(input);
+          }
+        } else tdColor.innerHTML = '';
+      });
+      updatePreview();
+    }
+
+    function fillTable(labels, values, colors) {
+      dataTable.innerHTML = '';
+      labels.forEach((l,i) => addRow(l, values[i], colors ? colors[i] : "#2563eb"));
+    }
+
+    function addRow(label='', value='', color='#2563eb') {
+      const tr = document.createElement('tr');
+      const type = graphTypeSelect.value;
+      tr.innerHTML = `
+        <td><input value="${label}"></td>
+        <td><input type="number" value="${value}"></td>
+        <td></td>
+        <td><button onclick="this.closest('tr').remove();updatePreview()">❌</button></td>
+      `;
+      dataTable.appendChild(tr);
+      if(type==='pie'){
+        const colorInput = document.createElement('input');
+        colorInput.type='color';
+        colorInput.className='color-input';
+        colorInput.value=color;
+        colorInput.onchange=updatePreview;
+        tr.children[2].appendChild(colorInput);
+      }
+      updatePreview();
+    }
+    window.addRow = addRow;
+
+    function getTableData() {
+      const labels = [], values = [], colors = [];
+      dataTable.querySelectorAll('tr').forEach(tr => {
+        const inputs = tr.querySelectorAll('input');
+        labels.push(inputs[0].value || '');
+        values.push(parseFloat(inputs[1].value) || 0);
+        if(graphTypeSelect.value==='pie') colors.push(inputs[2]?.value || '#2563eb');
+      });
+      return {labels, values, colors};
+    }
+
+    function updatePreview() {
+      try{
+        const {labels, values, colors} = getTableData();
+        const type = graphTypeSelect.value;
+        const data = {
+          labels,
+          datasets: [{
+            label: document.getElementById('graphName').value || "Données",
+            data: values,
+            backgroundColor: type==='pie'? colors : ["#2563eb"]
+          }]
+        };
+        const options = {};
+        if(type!=='pie'){
+          options.scales={
+            x:{ title:{ display:true, text: document.getElementById('xAxisName').value || "" } },
+            y:{ title:{ display:true, text: document.getElementById('yAxisName').value || "" } }
+          };
+        }
+        if(currentChart) currentChart.destroy();
+        currentChart = new Chart(chartPreview, {type, data, options});
+      }catch(e){ console.warn(e);}
+    }
+
+    graphTypeSelect.onchange = () => { toggleOptions(); };
+    addRowBtn.onclick = () => addRow();
+
+    saveBtn.onclick = () => {
+      const graphs = JSON.parse(localStorage.getItem('charts') || '[]');
+      const {labels, values, colors} = getTableData();
+      const type = graphTypeSelect.value;
+      const data = {
+        labels,
+        datasets:[{
+          label: document.getElementById('graphName').value || "Données",
+          data: values,
+          backgroundColor: type==='pie'? colors : ["#2563eb"]
+        }]
+      };
+      const g = {
+        id: currentId || Date.now(),
+        name: document.getElementById('graphName').value || "Sans titre",
+        type,
+        data,
+        xLabel: document.getElementById('xAxisName').value,
+        yLabel: document.getElementById('yAxisName').value
+      };
+      const i = graphs.findIndex(x=>x.id===g.id);
+      if(i>=0) graphs[i]=g; else graphs.push(g);
+      localStorage.setItem('charts', JSON.stringify(graphs));
+      modal.style.display='none';
+      loadGraphs();
+    };
+
+    deleteBtn.onclick = () => {
+      if(!confirm("Supprimer ce graphique ?")) return;
+      let graphs = JSON.parse(localStorage.getItem('charts') || '[]');
+      graphs = graphs.filter(x=>x.id!==currentId);
+      localStorage.setItem('charts', JSON.stringify(graphs));
+      modal.style.display='none';
+      loadGraphs();
+    };
+
+    exportBtn.onclick = () => {
+      const a = document.createElement('a');
+      a.href = chartPreview.toDataURL('image/png');
+      a.download = (document.getElementById('graphName').value || "graphique")+".png";
+      a.click();
+    };
+
+    closeBtn.onclick = () => modal.style.display='none';
+    addGraphBtn.onclick = () => openModal();
+
+    window.onload = loadGraphs;
+  </script>
+</body>
+</html>
